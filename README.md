@@ -1,6 +1,5 @@
 # Spotify Lyrics API
 
-[![CI](https://github.com/goszc/spotify-lyrics-api/actions/workflows/ci.yml/badge.svg)](https://github.com/goszc/spotify-lyrics-api/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-1ed760)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1ed760)](./LICENSE)
 
@@ -22,7 +21,7 @@ API **não oficial** para buscar letras sincronizadas do Spotify em **JSON, LRC,
 - **Segurança:** cookie e token nunca aparecem em logs ou respostas; headers de segurança e CSP; limite de payload; `X-Request-Id`; CORS configurável.
 - **Observabilidade:** `/health`, `/ready`, logs em texto ou JSON.
 - **Interface web** em `/` para testar a API direto no navegador, **OpenAPI 3.0** em `/openapi.json`.
-- **Qualidade:** suíte de testes com `node --test` (sem dependências de teste), CI em Node 20/22/24, Dockerfile multi-stage non-root, `docker-compose.yml`, teste live (`npm run test:live`) e deploy pronto para Vercel/Render/Railway/VPS.
+- **Qualidade:** suíte de testes com `node --test` (54 testes, sem dependências de teste), Dockerfile multi-stage non-root, `docker-compose.yml`, teste live (`npm run test:live`) e deploy pronto para Vercel/Render/Railway/VPS.
 
 ---
 
@@ -225,7 +224,7 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=srt&raw=1"
 ## Testes
 
 ```bash
-npm test          # 50+ testes unitários e de integração com mocks (sem rede)
+npm test          # 54 testes unitários e de integração com mocks (sem rede)
 npm run test:live # teste ponta a ponta contra o Spotify real usando .env
 ```
 
@@ -284,8 +283,9 @@ SP_DC="seu_cookie" docker compose up --build
 │   └── public/index.html         # Playground web
 ├── scripts/live-check.mjs        # Teste live ponta a ponta
 ├── test/                         # Testes (node:test)
+├── test-utils/helpers.js         # Mocks e fixtures compartilhados
 ├── Dockerfile / docker-compose.yml / vercel.json
-└── .github/workflows/ci.yml
+└── .env.example
 ```
 
 ### Fluxo de autenticação
