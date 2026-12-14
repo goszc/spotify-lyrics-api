@@ -2,6 +2,7 @@ import { createTtlCache } from './lib/cache.js';
 import { createSecretsManager } from './services/secretsManager.js';
 import { createAuthService } from './services/authService.js';
 import { createLyricsService } from './services/lyricsService.js';
+import { createSearchService } from './services/searchService.js';
 import { createApp } from './app.js';
 
 function componentLogger(logger, component) {
@@ -35,6 +36,12 @@ export function createServices({ config, logger = null, fetchImpl = fetch, now =
     now
   });
 
+  const searchCache = createTtlCache({
+    ttlMs: config.searchCacheTtlMs,
+    maxEntries: config.cacheMaxEntries,
+    now
+  });
+
   const lyricsService = createLyricsService({
     authService,
     cache,
@@ -44,13 +51,23 @@ export function createServices({ config, logger = null, fetchImpl = fetch, now =
     cacheTtlMs: config.cacheTtlMs
   });
 
+  const searchService = createSearchService({
+    authService,
+    config,
+    cache: searchCache,
+    fetchImpl,
+    logger: componentLogger(logger, 'search'),
+    now
+  });
+
   const app = createApp({
     config,
     logger: componentLogger(logger, 'http'),
     lyricsService,
+    searchService,
     authService
   });
-  app.locals.services = { secretsManager, authService, cache, lyricsService };
+  app.locals.services = { secretsManager, authService, cache, searchCache, lyricsService, searchService };
 
-  return { app, authService, lyricsService, secretsManager, cache };
+  return { app, authService, lyricsService, searchService, secretsManager, cache, searchCache };
 }

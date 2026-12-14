@@ -1,13 +1,6 @@
 import { AppError } from './errors.js';
 
-/**
- * Performs a GET request using the global fetch API (injectable for tests),
- * enforces a timeout and returns a normalized response object.
- *
- * Never throws for HTTP error statuses; only throws AppError for transport
- * failures or timeouts.
- */
-export async function httpGet(url, { headers = {}, timeoutMs = 15000, fetchImpl = fetch } = {}) {
+async function httpRequest(url, { method = 'GET', headers = {}, body, timeoutMs = 15000, fetchImpl = fetch } = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new TypeError('A fetch implementation is required');
   }
@@ -20,12 +13,14 @@ export async function httpGet(url, { headers = {}, timeoutMs = 15000, fetchImpl 
 
   let response;
   try {
-    response = await fetchImpl(url, {
-      method: 'GET',
+    const init = {
+      method,
       headers,
       signal: controller.signal,
       redirect: 'follow'
-    });
+    };
+    if (body !== undefined) init.body = body;
+    response = await fetchImpl(url, init);
   } catch (error) {
     if (error?.name === 'AbortError' || /timed out|aborted/i.test(error?.message || '')) {
       throw new AppError(504, 'UPSTREAM_TIMEOUT', `Upstream request timed out after ${timeoutMs}ms`, { cause: error });
@@ -59,4 +54,21 @@ export async function httpGet(url, { headers = {}, timeoutMs = 15000, fetchImpl 
     text,
     data
   };
+}
+
+/**
+ * Performs a GET request using the global fetch API (injectable for tests),
+ * enforces a timeout and returns a normalized response object.
+ * Never throws for HTTP error statuses; only throws AppError for transport
+ * failures or timeouts.
+ */
+export async function httpGet(url, options = {}) {
+  return httpRequest(url, { ...options, method: 'GET' });
+}
+
+/**
+ * Same as httpGet, but sends a POST request (body is forwarded as-is).
+ */
+export async function httpPost(url, options = {}) {
+  return httpRequest(url, { ...options, method: 'POST' });
 }

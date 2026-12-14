@@ -1,6 +1,6 @@
 {
   "name": "spotify-lyrics-api",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Production-grade unofficial API for Spotify synced lyrics (JSON, LRC, SRT, TXT) with automatic TOTP rotation, token caching, cookie pools and resilient error handling.",
   "type": "module",
   "main": "index.js",

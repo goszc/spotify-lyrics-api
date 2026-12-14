@@ -1,6 +1,6 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadConfig, parseCookies, DEFAULT_SECRETS_URLS } from '../src/config.js';
+import { loadConfig, parseCookies, DEFAULT_SECRETS_URLS, DEFAULT_SEARCH_HASHES } from '../src/config.js';
 
 test('loadConfig applies sensible defaults', () => {
   const config = loadConfig({});
@@ -14,11 +14,18 @@ test('loadConfig applies sensible defaults', () => {
   assert.equal(config.rateLimitMax, 120);
   assert.equal(config.upstreamTimeoutMs, 15_000);
   assert.equal(config.tokenTimeoutMs, 10_000);
+  assert.equal(config.searchCacheTtlMs, 300_000);
+  assert.equal(config.searchMaxLimit, 20);
+  assert.deepEqual(config.searchPersistedHashes, DEFAULT_SEARCH_HASHES);
+  assert.equal(config.searchPersistedHashes.length, 3);
+  for (const hash of config.searchPersistedHashes) assert.match(hash, /^[a-f0-9]{64}$/);
+  assert.equal(config.searchHashRefreshMs, 300_000);
+  assert.equal(config.searchLyricsAttempts, 3);
   assert.deepEqual(config.spDcCookies, []);
   assert.equal(config.accessToken, null);
   assert.equal(config.accessTokenExpiresAt, null);
   assert.deepEqual(config.secretsUrls, DEFAULT_SECRETS_URLS);
-  assert.equal(config.version, '2.0.0');
+  assert.equal(config.version, '2.1.0');
   assert.equal(Object.isFrozen(config), true);
 });
 
@@ -61,6 +68,23 @@ test('loadConfig parses cookies, CORS origins, expiry formats and secrets URLs',
   assert.ok(before < Date.now() + 1);
 });
 
+test('loadConfig parses search tuning variables', () => {
+  const hashA = 'a'.repeat(64);
+  const hashB = 'b'.repeat(64);
+  const config = loadConfig({
+    SEARCH_CACHE_TTL_MS: '60000',
+    SEARCH_MAX_LIMIT: '10',
+    SEARCH_PERSISTED_HASHES: `${hashA}, ${hashB.toUpperCase()}, ${hashA}`,
+    SEARCH_HASH_REFRESH_MS: '600000',
+    SEARCH_LYRICS_ATTEMPTS: '5'
+  });
+  assert.equal(config.searchCacheTtlMs, 60_000);
+  assert.equal(config.searchMaxLimit, 10);
+  assert.deepEqual(config.searchPersistedHashes, [hashA, hashB]);
+  assert.equal(config.searchHashRefreshMs, 600_000);
+  assert.equal(config.searchLyricsAttempts, 5);
+});
+
 test('loadConfig handles TRUST_PROXY and Vercel detection', () => {
   assert.equal(loadConfig({ VERCEL: '1' }).trustProxy, 1);
   assert.equal(loadConfig({ VERCEL: '1', TRUST_PROXY: 'false' }).trustProxy, false);
@@ -77,4 +101,7 @@ test('loadConfig rejects invalid values with descriptive errors', () => {
   assert.throws(() => loadConfig({ SECRETS_URLS: 'ftp://example.com/secrets.json' }), /Invalid SECRETS_URLS/);
   assert.throws(() => loadConfig({ SP_ACCESS_TOKEN_EXPIRES_AT: 'not-a-date' }), /Invalid SP_ACCESS_TOKEN_EXPIRES_AT/);
   assert.throws(() => loadConfig({ TRUST_PROXY: 'maybe' }), /Invalid TRUST_PROXY/);
+  assert.throws(() => loadConfig({ SEARCH_PERSISTED_HASHES: 'not-a-hash' }), /Invalid SEARCH_PERSISTED_HASHES/);
+  assert.throws(() => loadConfig({ SEARCH_MAX_LIMIT: '0' }), /Invalid SEARCH_MAX_LIMIT/);
+  assert.throws(() => loadConfig({ SEARCH_LYRICS_ATTEMPTS: '11' }), /Invalid SEARCH_LYRICS_ATTEMPTS/);
 });

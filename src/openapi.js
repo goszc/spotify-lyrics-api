@@ -2,21 +2,24 @@ export const openApiSpec = {
   openapi: '3.0.3',
   info: {
     title: 'Spotify Lyrics API',
-    version: '2.0.0',
+    version: '2.1.0',
     description:
-      'Unofficial API to fetch Spotify synced lyrics as JSON, LRC, SRT or plain text. Includes automatic TOTP secret rotation, token caching, cookie pool failover and response caching.',
+      'Unofficial API to fetch Spotify synced lyrics as JSON, LRC, SRT or plain text. Supports track IDs/URLs and searching by song name, with automatic TOTP secret rotation, token caching, SP_DC cookie pool failover, response caching and dynamic search-hash discovery.',
     license: { name: 'MIT' }
   },
   servers: [{ url: '/' }],
   tags: [
-    { name: 'Lyrics', description: 'Fetch lyrics for a track' },
+    { name: 'Lyrics', description: 'Fetch lyrics by track reference or by song name' },
+    { name: 'Search', description: 'Search tracks by name/artist' },
     { name: 'System', description: 'Health and readiness' }
   ],
   paths: {
     '/api/lyrics': {
       get: {
         tags: ['Lyrics'],
-        summary: 'Fetch lyrics by track ID, URI or URL',
+        summary: 'Fetch lyrics by track ID/URL or by song name',
+        description:
+          'Provide trackId, url or q. Direct references (trackId/url) take precedence over q. When q is used, the best matching track is resolved via Spotify search (with fallback to the next candidates if the top result has no lyrics) and the chosen track metadata is returned in the response body (JSON formats) and in the X-Spotify-Track-Id header.',
         parameters: [
           {
             name: 'trackId',
@@ -28,8 +31,22 @@ export const openApiSpec = {
           {
             name: 'url',
             in: 'query',
-            description: 'open.spotify.com/track/... URL (takes precedence over trackId)',
+            description: 'open.spotify.com/track/... URL (takes precedence over trackId and q)',
             schema: { type: 'string' }
+          },
+          {
+            name: 'q',
+            in: 'query',
+            description: 'Song name (or free-text search). Example: "Diário de um Detento" or "Middle School Free Party"',
+            schema: { type: 'string', maxLength: 200 },
+            example: 'Diário de um Detento'
+          },
+          {
+            name: 'artist',
+            in: 'query',
+            description: 'Optional artist name used together with q to improve matching',
+            schema: { type: 'string', maxLength: 100 },
+            example: "Racionais MC's"
           },
           {
             name: 'format',
@@ -52,17 +69,18 @@ export const openApiSpec = {
                   type: 'object',
                   properties: {
                     syncType: { type: 'string', example: 'LINE_SYNCED' },
-                    lines: { type: 'array', items: { type: 'object' } }
+                    lines: { type: 'array', items: { type: 'object' } },
+                    track: { $ref: '#/components/schemas/Track' }
                   }
                 }
               },
               'text/plain': { schema: { type: 'string' } }
             }
           },
-          400: { description: 'Invalid parameters', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
-          404: { description: 'Lyrics not available for this track', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          400: { description: 'Invalid parameters (INVALID_TRACK_ID, INVALID_FORMAT, INVALID_QUERY, MISSING_PARAMETER)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          404: { description: 'Lyrics or track not found (LYRICS_NOT_FOUND, TRACK_NOT_FOUND)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
           429: { description: 'Rate limit exceeded', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
-          502: { description: 'Upstream or authentication failure', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          502: { description: 'Upstream, search or authentication failure', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
           503: { description: 'Service not configured (missing SP_DC)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
         }
       }
@@ -91,6 +109,56 @@ export const openApiSpec = {
         }
       }
     },
+    '/api/search': {
+      get: {
+        tags: ['Search'],
+        summary: 'Search Spotify tracks by name (and optional artist)',
+        description: 'Uses the Spotify web player search backend and returns relevance-filtered track candidates. Results are cached for a short TTL.',
+        parameters: [
+          {
+            name: 'q',
+            in: 'query',
+            required: true,
+            description: 'Song name or free-text query',
+            schema: { type: 'string', maxLength: 200 },
+            example: 'Middle School Free Party'
+          },
+          {
+            name: 'artist',
+            in: 'query',
+            description: 'Optional artist name to refine the search',
+            schema: { type: 'string', maxLength: 100 },
+            example: 'Free Party'
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            description: 'Number of candidates to return (1-20 by default)',
+            schema: { type: 'integer', minimum: 1, maximum: 20, default: 5 }
+          }
+        ],
+        responses: {
+          200: {
+            description: 'Track candidates (tracks may be empty when nothing relevant is found)',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    query: { type: 'string' },
+                    resolvedQuery: { type: 'string' },
+                    tracks: { type: 'array', items: { $ref: '#/components/schemas/Track' } }
+                  }
+                }
+              }
+            }
+          },
+          400: { description: 'Invalid query or limit (MISSING_PARAMETER, INVALID_QUERY, INVALID_LIMIT)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          429: { description: 'Rate limit exceeded', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          502: { description: 'Search or authentication failure (SEARCH_UPSTREAM_ERROR, SEARCH_AUTH_FAILED)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+        }
+      }
+    },
     '/health': {
       get: {
         tags: ['System'],
@@ -111,12 +179,24 @@ export const openApiSpec = {
   },
   components: {
     schemas: {
+      Track: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: '3jhqpJK154neWpSjMRvQwa' },
+          name: { type: 'string', example: 'Middle School' },
+          artists: { type: 'array', items: { type: 'string' }, example: ['Free Party'] },
+          album: { type: 'string', nullable: true, example: 'Mirrors In A Dark Room' },
+          durationMs: { type: 'integer', nullable: true, example: 148000 },
+          url: { type: 'string', example: 'https://open.spotify.com/track/3jhqpJK154neWpSjMRvQwa' }
+        }
+      },
       Error: {
         type: 'object',
         properties: {
           error: { type: 'string' },
           code: { type: 'string' },
-          requestId: { type: 'string' }
+          requestId: { type: 'string' },
+          details: { type: 'object' }
         }
       }
     }

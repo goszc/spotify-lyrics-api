@@ -11,6 +11,15 @@ export const DEFAULT_SECRETS_URLS = [
   'https://cdn.jsdelivr.net/gh/xyloflake/spot-secrets-go@main/secrets/secretDict.json'
 ];
 
+// Persisted-query hashes for the web player's `searchDesktop` operation.
+// Tried in order; when all fail the service discovers the current hash from
+// the live web player bundle automatically.
+export const DEFAULT_SEARCH_HASHES = [
+  'dd4baf2c2759133c5422531bda654eadd8363589991778e0496abb8b9d9a40bc',
+  '21b3fe49546912ba782db5c47e9ef5a7dbd20329520ba0c7d0fcfadee671d24e',
+  'eff59fa0a3d026b88b56fddbcf4bdfa16a186b8175a5c1a358c072e053c2e5b0'
+];
+
 function parseInteger(raw, fallback, { name, min = 0, max = Number.MAX_SAFE_INTEGER }) {
   if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
   const value = Number(String(raw).trim());
@@ -50,6 +59,16 @@ function parseSecretsUrls(raw) {
     if (!/^https?:\/\//i.test(url)) throw new Error(`Invalid SECRETS_URLS entry: "${url}"`);
   }
   return urls.length > 0 ? urls : [...DEFAULT_SECRETS_URLS];
+}
+
+function parseSearchHashes(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return [...DEFAULT_SEARCH_HASHES];
+  const hashes = value.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
+  for (const hash of hashes) {
+    if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error(`Invalid SEARCH_PERSISTED_HASHES entry: "${hash}"`);
+  }
+  return hashes.length > 0 ? [...new Set(hashes)] : [...DEFAULT_SEARCH_HASHES];
 }
 
 function parseExpiry(raw) {
@@ -104,6 +123,12 @@ export function loadConfig(env = process.env) {
 
     upstreamTimeoutMs: parseInteger(env.UPSTREAM_TIMEOUT_MS, 15_000, { name: 'UPSTREAM_TIMEOUT_MS', min: 1000, max: 120_000 }),
     tokenTimeoutMs: parseInteger(env.TOKEN_TIMEOUT_MS, 10_000, { name: 'TOKEN_TIMEOUT_MS', min: 1000, max: 120_000 }),
+
+    searchCacheTtlMs: parseInteger(env.SEARCH_CACHE_TTL_MS, 5 * 60 * 1000, { name: 'SEARCH_CACHE_TTL_MS', min: 0 }),
+    searchMaxLimit: parseInteger(env.SEARCH_MAX_LIMIT, 20, { name: 'SEARCH_MAX_LIMIT', min: 1, max: 50 }),
+    searchPersistedHashes: parseSearchHashes(env.SEARCH_PERSISTED_HASHES),
+    searchHashRefreshMs: parseInteger(env.SEARCH_HASH_REFRESH_MS, 5 * 60 * 1000, { name: 'SEARCH_HASH_REFRESH_MS', min: 1000 }),
+    searchLyricsAttempts: parseInteger(env.SEARCH_LYRICS_ATTEMPTS, 3, { name: 'SEARCH_LYRICS_ATTEMPTS', min: 1, max: 10 }),
 
     spDcCookies: parseCookies(env.SP_DC),
     accessToken,

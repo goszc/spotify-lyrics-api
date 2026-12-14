@@ -4,7 +4,13 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { createApp } from '../src/app.js';
 import { AppError } from '../src/lib/errors.js';
-import { makeConfig, TRACK_ID, SAMPLE_LYRICS_RESPONSE } from '../test-utils/helpers.js';
+import {
+  makeConfig,
+  TRACK_ID,
+  SEARCH_TRACK_ID,
+  SAMPLE_LYRICS_RESPONSE,
+  SAMPLE_SEARCH_TRACKS
+} from '../test-utils/helpers.js';
 
 function fakeLyricsService(impl) {
   const calls = [];
@@ -18,8 +24,21 @@ function fakeLyricsService(impl) {
   };
 }
 
+function fakeSearchService(impl) {
+  const calls = [];
+  return {
+    calls,
+    async search(query, options = {}) {
+      calls.push({ query, ...options });
+      if (impl) return impl(query, options);
+      return { query, resolvedQuery: query, tracks: SAMPLE_SEARCH_TRACKS };
+    }
+  };
+}
+
 async function startApp({
   lyricsService = fakeLyricsService(),
+  searchService = fakeSearchService(),
   authStatus = { configured: true, authMode: 'sp_dc' },
   env = {}
 } = {}) {
@@ -28,6 +47,7 @@ async function startApp({
     config,
     logger: null,
     lyricsService,
+    searchService,
     authService: { getStatus: () => authStatus }
   });
   const server = http.createServer(app);
@@ -57,6 +77,7 @@ test('API: landing page, health, readiness, OpenAPI and security headers', async
   const html = await landing.text();
   assert.match(html, /Spotify Lyrics API/);
   assert.match(html, /\/api\/lyrics/);
+  assert.match(html, /\/api\/search/);
   assert.equal(landing.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(landing.headers.get('x-frame-options'), 'DENY');
   assert.match(landing.headers.get('content-security-policy'), /default-src 'none'/);
@@ -72,7 +93,7 @@ test('API: landing page, health, readiness, OpenAPI and security headers', async
   assert.equal(health.headers.get('x-request-id'), 'client-req-1234');
   const healthBody = await health.json();
   assert.equal(healthBody.status, 'ok');
-  assert.equal(healthBody.version, '2.0.0');
+  assert.equal(healthBody.version, '2.1.0');
 
   const ready = await fetch(`${ctx.baseUrl}/ready`);
   assert.equal(ready.status, 200);
@@ -82,8 +103,13 @@ test('API: landing page, health, readiness, OpenAPI and security headers', async
 
   const spec = await fetch(`${ctx.baseUrl}/openapi.json`).then((r) => r.json());
   assert.equal(spec.openapi, '3.0.3');
+  assert.equal(spec.info.version, '2.1.0');
   assert.ok(spec.paths['/api/lyrics']);
   assert.ok(spec.paths['/api/lyrics/{trackId}']);
+  assert.ok(spec.paths['/api/search']);
+  const lyricsParams = spec.paths['/api/lyrics'].get.parameters.map((p) => p.name);
+  assert.ok(lyricsParams.includes('q'));
+  assert.ok(lyricsParams.includes('artist'));
 
   const favicon = await fetch(`${ctx.baseUrl}/favicon.ico`);
   assert.equal(favicon.status, 204);
@@ -101,9 +127,10 @@ test('API: /ready returns 503 when credentials are not configured', async (t) =>
   assert.match(body.hint, /SP_DC/);
 });
 
-test('API: validates query parameters', async (t) => {
+test('API: validates lyrics query parameters', async (t) => {
   const lyricsService = fakeLyricsService();
-  const ctx = await startApp({ lyricsService });
+  const searchService = fakeSearchService();
+  const ctx = await startApp({ lyricsService, searchService });
   t.after(() => ctx.close());
 
   const missing = await fetch(`${ctx.baseUrl}/api/lyrics`);
@@ -128,7 +155,20 @@ test('API: validates query parameters', async (t) => {
   assert.equal(formatBody.code, 'INVALID_FORMAT');
   assert.match(formatBody.error, /xml/);
 
+  const blankQ = await fetch(`${ctx.baseUrl}/api/lyrics?q=%20%20`);
+  assert.equal(blankQ.status, 400);
+  assert.equal((await blankQ.json()).code, 'INVALID_QUERY');
+
+  const longQ = await fetch(`${ctx.baseUrl}/api/lyrics?q=${'a'.repeat(201)}`);
+  assert.equal(longQ.status, 400);
+  assert.equal((await longQ.json()).code, 'INVALID_QUERY');
+
+  const repeatedQ = await fetch(`${ctx.baseUrl}/api/lyrics?q=one&q=two`);
+  assert.equal(repeatedQ.status, 400);
+  assert.equal((await repeatedQ.json()).code, 'INVALID_QUERY');
+
   assert.equal(lyricsService.calls.length, 0);
+  assert.equal(searchService.calls.length, 0);
 });
 
 test('API: returns JSON, LRC, SRT, TXT and raw file formats', async (t) => {
@@ -143,11 +183,13 @@ test('API: returns JSON, LRC, SRT, TXT and raw file formats', async (t) => {
   assert.equal(jsonRes.headers.get('access-control-allow-origin'), '*');
   assert.equal(jsonRes.headers.get('ratelimit-limit'), '100');
   assert.ok(jsonRes.headers.get('ratelimit-remaining'));
+  assert.equal(jsonRes.headers.get('x-spotify-track-id'), TRACK_ID);
   const jsonBody = await jsonRes.json();
   assert.equal(jsonBody.syncType, 'LINE_SYNCED');
   assert.equal(jsonBody.lines.length, 2);
   assert.equal(jsonBody.lines[0].startTimeMs, '240');
   assert.equal(jsonBody.lines[0].words, 'São Paulo, dia primeiro de outubro de 1992');
+  assert.equal(jsonBody.track, undefined);
 
   // LRC as JSON via path parameter
   const lrcRes = await fetch(`${ctx.baseUrl}/api/lyrics/${TRACK_ID}?format=lrc`);
@@ -202,6 +244,203 @@ test('API: returns JSON, LRC, SRT, TXT and raw file formats', async (t) => {
 
   // All requests resolved to the same track ID
   assert.deepEqual([...new Set(lyricsService.calls)], [TRACK_ID]);
+});
+
+test('API: /api/search validates parameters and returns candidate tracks', async (t) => {
+  const searchService = fakeSearchService();
+  const ctx = await startApp({ searchService });
+  t.after(() => ctx.close());
+
+  const missing = await fetch(`${ctx.baseUrl}/api/search`);
+  assert.equal(missing.status, 400);
+  assert.equal((await missing.json()).code, 'MISSING_PARAMETER');
+
+  const blank = await fetch(`${ctx.baseUrl}/api/search?q=%20%20`);
+  assert.equal(blank.status, 400);
+  assert.equal((await blank.json()).code, 'INVALID_QUERY');
+
+  const longQ = await fetch(`${ctx.baseUrl}/api/search?q=${'a'.repeat(201)}`);
+  assert.equal(longQ.status, 400);
+  assert.equal((await longQ.json()).code, 'INVALID_QUERY');
+
+  const longArtist = await fetch(`${ctx.baseUrl}/api/search?q=teste&artist=${'a'.repeat(101)}`);
+  assert.equal(longArtist.status, 400);
+  assert.equal((await longArtist.json()).code, 'INVALID_QUERY');
+
+  for (const badLimit of ['abc', '0', '21', '2.5', '-1']) {
+    const response = await fetch(`${ctx.baseUrl}/api/search?q=teste&limit=${badLimit}`);
+    assert.equal(response.status, 400, `limit=${badLimit}`);
+    assert.equal((await response.json()).code, 'INVALID_LIMIT', `limit=${badLimit}`);
+  }
+
+  const ok = await fetch(`${ctx.baseUrl}/api/search?q=${encodeURIComponent('Diário de um Detento')}&artist=${encodeURIComponent("Racionais MC's")}&limit=3`);
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.query, 'Diário de um Detento');
+  assert.equal(body.resolvedQuery, 'Diário de um Detento');
+  assert.deepEqual(body.tracks, SAMPLE_SEARCH_TRACKS);
+  assert.deepEqual(searchService.calls[0], { query: 'Diário de um Detento', limit: 3, artist: "Racionais MC's" });
+
+  // Default limit and no artist
+  await fetch(`${ctx.baseUrl}/api/search?q=Middle%20School`);
+  assert.deepEqual(searchService.calls[1], { query: 'Middle School', limit: 5, artist: '' });
+});
+
+test('API: /api/search returns 200 with an empty list when nothing relevant is found', async (t) => {
+  const searchService = fakeSearchService((query) => ({ query, resolvedQuery: query, tracks: [] }));
+  const ctx = await startApp({ searchService });
+  t.after(() => ctx.close());
+
+  const response = await fetch(`${ctx.baseUrl}/api/search?q=zzzzzzqqqqqq`);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.tracks, []);
+});
+
+test('API: /api/lyrics?q= searches by song name and returns the matched track metadata', async (t) => {
+  const matchedTrack = {
+    id: SEARCH_TRACK_ID,
+    name: 'Middle School',
+    artists: ['Free Party'],
+    album: 'Mirrors In A Dark Room',
+    durationMs: 148000,
+    url: `https://open.spotify.com/track/${SEARCH_TRACK_ID}`
+  };
+  const searchService = fakeSearchService(() => ({
+    query: 'Middle School',
+    resolvedQuery: 'Middle School Free Party',
+    tracks: [matchedTrack]
+  }));
+  const middleSchoolLyrics = {
+    lyrics: {
+      syncType: 'LINE_SYNCED',
+      lines: [
+        { startTimeMs: '6140', words: 'Yeah', syllables: [] },
+        { startTimeMs: '12540', words: 'Ever since middle school', syllables: [] }
+      ]
+    }
+  };
+  const lyricsService = fakeLyricsService((trackId) =>
+    trackId === SEARCH_TRACK_ID ? middleSchoolLyrics : SAMPLE_LYRICS_RESPONSE
+  );
+  const ctx = await startApp({ lyricsService, searchService });
+  t.after(() => ctx.close());
+
+  const response = await fetch(`${ctx.baseUrl}/api/lyrics?q=Middle%20School&artist=Free%20Party&format=lrc`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-spotify-track-id'), SEARCH_TRACK_ID);
+  const body = await response.json();
+  assert.equal(body.syncType, 'LINE_SYNCED');
+  assert.deepEqual(body.track, matchedTrack);
+  assert.deepEqual(body.lines, [
+    { timeTag: '00:06.14', words: 'Yeah' },
+    { timeTag: '00:12.54', words: 'Ever since middle school' }
+  ]);
+  assert.equal(searchService.calls.length, 1);
+  assert.deepEqual(searchService.calls[0], { query: 'Middle School', artist: 'Free Party', limit: 5 });
+
+  // Raw file formats keep the track id in the response header
+  const rawResponse = await fetch(`${ctx.baseUrl}/api/lyrics?q=Middle%20School&format=txt&raw=1`);
+  assert.equal(rawResponse.status, 200);
+  assert.equal(rawResponse.headers.get('x-spotify-track-id'), SEARCH_TRACK_ID);
+  assert.match(rawResponse.headers.get('content-type'), /text\/plain/);
+  assert.equal(await rawResponse.text(), 'Yeah\nEver since middle school\n');
+
+  // Direct references take precedence over q
+  const direct = await fetch(`${ctx.baseUrl}/api/lyrics?trackId=${TRACK_ID}&q=Middle%20School`);
+  assert.equal(direct.status, 200);
+  assert.equal(direct.headers.get('x-spotify-track-id'), TRACK_ID);
+  assert.equal((await direct.json()).track, undefined);
+  assert.equal(searchService.calls.length, 2);
+  assert.deepEqual(lyricsService.calls, [SEARCH_TRACK_ID, SEARCH_TRACK_ID, TRACK_ID]);
+});
+
+test('API: /api/lyrics?q= falls back to the next candidate when the top result has no lyrics', async (t) => {
+  const first = {
+    id: 'AAAAAAAAAAAAAAAAAAAAAA',
+    name: 'Middle School',
+    artists: ['Free Party'],
+    album: null,
+    durationMs: 1000,
+    url: 'https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA'
+  };
+  const second = {
+    id: SEARCH_TRACK_ID,
+    name: 'Middle School',
+    artists: ['Free Party'],
+    album: 'Mirrors In A Dark Room',
+    durationMs: 2000,
+    url: `https://open.spotify.com/track/${SEARCH_TRACK_ID}`
+  };
+  const searchService = fakeSearchService(() => ({ query: 'Middle School', resolvedQuery: 'Middle School', tracks: [first, second] }));
+  const attempted = [];
+  const lyricsService = fakeLyricsService((trackId) => {
+    attempted.push(trackId);
+    if (trackId === first.id) {
+      throw new AppError(404, 'LYRICS_NOT_FOUND', 'Lyrics for this track are not available on Spotify.');
+    }
+    return SAMPLE_LYRICS_RESPONSE;
+  });
+  const ctx = await startApp({ lyricsService, searchService });
+  t.after(() => ctx.close());
+
+  const response = await fetch(`${ctx.baseUrl}/api/lyrics?q=Middle%20School`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-spotify-track-id'), SEARCH_TRACK_ID);
+  const body = await response.json();
+  assert.deepEqual(body.track, second);
+  assert.deepEqual(attempted, [first.id, SEARCH_TRACK_ID]);
+});
+
+test('API: /api/lyrics?q= returns TRACK_NOT_FOUND / LYRICS_NOT_FOUND with clear errors', async (t) => {
+  const emptySearch = await startApp({
+    searchService: fakeSearchService((query) => ({ query, resolvedQuery: query, tracks: [] }))
+  });
+  t.after(() => emptySearch.close());
+  const noTrack = await fetch(`${emptySearch.baseUrl}/api/lyrics?q=${encodeURIComponent('música que não existe')}`);
+  assert.equal(noTrack.status, 404);
+  const noTrackBody = await noTrack.json();
+  assert.equal(noTrackBody.code, 'TRACK_NOT_FOUND');
+  assert.match(noTrackBody.error, /música que não existe/);
+
+  const failingTracks = [1, 2, 3, 4].map((n) => ({
+    id: String(n).repeat(22).slice(0, 22),
+    name: 'Sem Letra',
+    artists: ['Artista'],
+    album: null,
+    durationMs: 1000,
+    url: `https://open.spotify.com/track/${String(n).repeat(22).slice(0, 22)}`
+  }));
+  const noLyrics = await startApp({
+    searchService: fakeSearchService((query) => ({ query, resolvedQuery: query, tracks: failingTracks })),
+    lyricsService: fakeLyricsService(() => {
+      throw new AppError(404, 'LYRICS_NOT_FOUND', 'Lyrics for this track are not available on Spotify.');
+    })
+  });
+  t.after(() => noLyrics.close());
+  const noLyricsRes = await fetch(`${noLyrics.baseUrl}/api/lyrics?q=Sem%20Letra`);
+  assert.equal(noLyricsRes.status, 404);
+  const noLyricsBody = await noLyricsRes.json();
+  assert.equal(noLyricsBody.code, 'LYRICS_NOT_FOUND');
+  assert.equal(noLyricsBody.details.tried.length, 3);
+  assert.equal(noLyricsBody.details.tried[0].id, failingTracks[0].id);
+});
+
+test('API: search upstream failures are mapped to 502', async (t) => {
+  const ctx = await startApp({
+    searchService: fakeSearchService(() => {
+      throw new AppError(502, 'SEARCH_UPSTREAM_ERROR', 'Spotify search is temporarily unavailable.');
+    })
+  });
+  t.after(() => ctx.close());
+
+  const searchRes = await fetch(`${ctx.baseUrl}/api/search?q=teste`);
+  assert.equal(searchRes.status, 502);
+  assert.equal((await searchRes.json()).code, 'SEARCH_UPSTREAM_ERROR');
+
+  const lyricsRes = await fetch(`${ctx.baseUrl}/api/lyrics?q=teste`);
+  assert.equal(lyricsRes.status, 502);
+  assert.equal((await lyricsRes.json()).code, 'SEARCH_UPSTREAM_ERROR');
 });
 
 test('API: maps service errors to proper status codes without leaking details', async (t) => {

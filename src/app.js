@@ -3,6 +3,7 @@ import cors from 'cors';
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createLyricsRouter } from './routes/lyrics.js';
+import { createSearchRouter } from './routes/search.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
 import { openApiSpec } from './openapi.js';
@@ -26,7 +27,7 @@ function sanitizeRequestId(value) {
   return /^[A-Za-z0-9_-]{8,64}$/.test(trimmed) ? trimmed : null;
 }
 
-export function createApp({ config, logger = null, lyricsService, authService = null }) {
+export function createApp({ config, logger = null, lyricsService, searchService = null, authService = null }) {
   if (!lyricsService || typeof lyricsService.getLyrics !== 'function') {
     throw new TypeError('createApp requires a lyricsService');
   }
@@ -106,7 +107,8 @@ export function createApp({ config, logger = null, lyricsService, authService = 
     app.use('/api', apiLimiter);
   }
 
-  app.use('/api/lyrics', createLyricsRouter({ lyricsService }));
+  app.use('/api/search', createSearchRouter({ searchService, config }));
+  app.use('/api/lyrics', createLyricsRouter({ lyricsService, searchService, config }));
 
   app.use((req, res) => {
     res.status(404).json({ error: 'Route not found.', code: 'NOT_FOUND', requestId: req.id });

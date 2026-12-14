@@ -71,8 +71,8 @@
     }
     .card h2 { margin: 0 0 4px; font-size: 19px; }
     .card p.lead { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
-    form.playground { display: grid; grid-template-columns: 1fr 150px; gap: 10px; }
-    .field { display: flex; flex-direction: column; gap: 5px; }
+    form.playground { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 130px; gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
     .field label { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
     input[type="text"], select {
       width: 100%; padding: 11px 12px; border-radius: 10px;
@@ -150,7 +150,7 @@
         <div class="logo" aria-hidden="true">♫</div>
         <div>
           <h1>Spotify Lyrics API</h1>
-          <p class="subtitle">Letras sincronizadas do Spotify em JSON, LRC, SRT e TXT — com autenticação resiliente e cache.</p>
+          <p class="subtitle">Busque a letra pelo nome da música ou por link/ID do Spotify — JSON, LRC, SRT e TXT.</p>
         </div>
       </div>
       <div class="pills" aria-label="Status do serviço">
@@ -163,11 +163,15 @@
     <main>
       <section class="card" aria-labelledby="try-title">
         <h2 id="try-title">Testar agora</h2>
-        <p class="lead">Cole um link do Spotify, um URI <code>spotify:track:…</code> ou um track ID de 22 caracteres.</p>
+        <p class="lead">Digite o <strong>nome da música</strong> (e opcionalmente o artista) ou cole um link, URI <code>spotify:track:…</code> ou track ID. A API busca no Spotify e usa a melhor correspondência.</p>
         <form id="playground" class="playground" novalidate>
           <div class="field">
-            <label for="track">Track ID, URI ou URL</label>
-            <input id="track" name="track" type="text" autocomplete="off" spellcheck="false" value="7wglwZzZoWUr8sOECwpu6L" placeholder="https://open.spotify.com/track/…">
+            <label for="track">Nome da música, link ou track ID</label>
+            <input id="track" name="track" type="text" autocomplete="off" spellcheck="false" value="Diário de um Detento" placeholder="Ex.: Diário de um Detento">
+          </div>
+          <div class="field">
+            <label for="artist">Artista (opcional)</label>
+            <input id="artist" name="artist" type="text" autocomplete="off" spellcheck="false" placeholder="Ex.: Racionais MC's">
           </div>
           <div class="field">
             <label for="format">Formato</label>
@@ -190,19 +194,19 @@
       <div class="grid">
         <section class="card">
           <div class="endpoint"><span class="method">GET</span> <code>/api/lyrics</code></div>
-          <p>Parâmetros: <code>trackId</code> ou <code>url</code>, <code>format</code> (json, lrc, srt, txt) e <code>raw</code>.</p>
+          <p>Por nome: <code>q</code> + <code>artist</code> (opcional). Ou direto: <code>trackId</code> / <code>url</code>. Mais <code>format</code> (json, lrc, srt, txt) e <code>raw</code>.</p>
+        </section>
+        <section class="card">
+          <div class="endpoint"><span class="method">GET</span> <code>/api/search</code></div>
+          <p>Busca candidatas por <code>q</code>, <code>artist</code> e <code>limit</code>. Retorna id, nome, artistas, álbum, duração e link de cada faixa.</p>
         </section>
         <section class="card">
           <div class="endpoint"><span class="method">GET</span> <code>/api/lyrics/{trackId}</code></div>
           <p>Rota REST alternativa. Aceita track ID ou URI e os mesmos parâmetros <code>format</code> e <code>raw</code>.</p>
         </section>
         <section class="card">
-          <div class="endpoint"><span class="method">GET</span> <code>/health</code> · <code>/ready</code></div>
-          <p>Liveness e readiness. <code>/ready</code> retorna 503 quando o <code>SP_DC</code> não está configurado.</p>
-        </section>
-        <section class="card">
-          <div class="endpoint"><span class="method">GET</span> <code>/openapi.json</code></div>
-          <p>Especificação OpenAPI 3.0 completa para gerar clients, mocks e documentação.</p>
+          <div class="endpoint"><span class="method">GET</span> <code>/health</code> · <code>/ready</code> · <code>/openapi.json</code></div>
+          <p>Liveness, readiness (503 sem <code>SP_DC</code>) e especificação OpenAPI 3.0 completa.</p>
         </section>
       </div>
 
@@ -210,20 +214,18 @@
         <section class="card">
           <h2>Exemplos com curl</h2>
           <p class="lead">A resposta JSON mantém o formato original <code>{ syncType, lines }</code>.</p>
-          <pre class="code"># JSON sincronizado (padrão)
-curl "http://localhost:3000/api/lyrics?trackId=7wglwZzZoWUr8sOECwpu6L"
+          <pre class="code"># Buscar pelo nome (escolhe a melhor correspondência)
+curl "http://localhost:3000/api/lyrics?q=Di%C3%A1rio%20de%20um%20Detento&artist=Racionais%20MC's&format=lrc"
 
-# LRC como JSON
-curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=lrc"
+# Só listar candidatas da busca
+curl "http://localhost:3000/api/search?q=Middle%20School%20Free%20Party&limit=5"
 
-# Arquivo .lrc puro (text/plain)
-curl "http://localhost:3000/api/lyrics?url=https://open.spotify.com/track/7wglwZzZoWUr8sOECwpu6L&format=lrc&raw=1"
+# Letra por nome em texto puro (.txt)
+curl "http://localhost:3000/api/lyrics?q=Middle%20School&artist=Free%20Party&format=txt&raw=1"
 
-# SRT puro
-curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=srt&raw=1"
-
-# Letra em texto puro
-curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"</pre>
+# Direto por URL / track ID (continua funcionando)
+curl "http://localhost:3000/api/lyrics?trackId=7wglwZzZoWUr8sOECwpu6L&format=lrc"
+curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=srt&raw=1"</pre>
         </section>
         <section class="card">
           <h2>Formatos &amp; erros</h2>
@@ -236,10 +238,13 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
               <tr><td><code>txt</code></td><td>Array de linhas em texto puro</td></tr>
             </tbody>
           </table>
-          <pre class="code">404 LYRICS_NOT_FOUND       letra não existe no Spotify
+          <pre class="code">404 TRACK_NOT_FOUND        busca não encontrou nenhuma faixa
+404 LYRICS_NOT_FOUND       letra não existe no Spotify
+400 INVALID_QUERY          nome vazio ou muito longo
+400 INVALID_TRACK_ID       link ou ID inválido
 503 SP_DC_MISSING          servidor sem cookie configurado
 502 SP_DC_INVALID          cookie expirado/revogado
-400 INVALID_TRACK_ID       link ou ID inválido
+502 SEARCH_UPSTREAM_ERROR  falha temporária na busca do Spotify
 429 RATE_LIMITED           muitas requisições</pre>
         </section>
       </div>
@@ -257,6 +262,7 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
       const $ = (selector) => document.querySelector(selector);
       const form = $('#playground');
       const trackInput = $('#track');
+      const artistInput = $('#artist');
       const formatSelect = $('#format');
       const rawCheckbox = $('#raw');
       const submitBtn = $('#submit-btn');
@@ -264,10 +270,21 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
       const toast = $('#toast');
 
       const EXAMPLES = [
-        { label: 'Diário de um Detento', id: '7wglwZzZoWUr8sOECwpu6L' },
-        { label: 'Negro Drama', id: '3ytXzEJFeVydFfmUhHvti8' },
-        { label: 'Vida Loka, Pt. 1', id: '6m8AgjfI28ER6odzMxmHtR' }
+        { label: 'Diário de um Detento', q: 'Diário de um Detento', artist: "Racionais MC's" },
+        { label: 'Middle School', q: 'Middle School', artist: 'Free Party' },
+        { label: 'Evidências', q: 'Evidências', artist: 'Chitãozinho & Xororó' }
       ];
+
+      function trackInfo(track) {
+        if (!track || typeof track !== 'object') return '';
+        const artists = Array.isArray(track.artists) ? track.artists.join(', ') : '';
+        return [track.name, artists, track.album].filter(Boolean).join(' · ');
+      }
+
+      function looksLikeTrackRef(value) {
+        const v = value.trim();
+        return /^[A-Za-z0-9]{22}$/.test(v) || /^(?:https?:\/\/(?:open|play)\.spotify\.com\/|spotify:track:)/i.test(v);
+      }
 
       function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -346,10 +363,11 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
         resultBox.classList.add('visible');
       }
 
-      function renderRaw(text, status, elapsedMs, format) {
+      function renderRaw(text, status, elapsedMs, format, trackId) {
         resultBox.replaceChildren();
         const linesCount = Math.max(0, text.split('\n').filter((line) => line.trim() !== '').length);
-        const head = resultHeader(status, elapsedMs, 'text/plain · ' + format.toUpperCase() + ' · ' + linesCount + ' linhas');
+        const info = 'text/plain · ' + format.toUpperCase() + ' · ' + linesCount + ' linhas' + (trackId ? ' · faixa ' + trackId : '');
+        const head = resultHeader(status, elapsedMs, info);
         const box = el('div', 'lyrics-box');
         box.append(el('pre', 'raw', text));
         resultBox.append(head, box);
@@ -358,7 +376,8 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
 
       function renderJsonLines(data, elapsedMs) {
         const lines = Array.isArray(data.lines) ? data.lines : [];
-        const head = resultHeader(200, elapsedMs, (data.syncType || 'UNKNOWN') + ' · ' + lines.length + ' linhas');
+        const trackLabel = trackInfo(data.track);
+        const head = resultHeader(200, elapsedMs, (trackLabel ? trackLabel + ' · ' : '') + (data.syncType || 'UNKNOWN') + ' · ' + lines.length + ' linhas');
         const box = el('div', 'lyrics-box');
         if (lines.length === 0) {
           box.append(el('pre', 'raw', JSON.stringify(data, null, 2)));
@@ -381,7 +400,8 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
 
       function renderLrc(data, elapsedMs) {
         const lines = Array.isArray(data.lines) ? data.lines : [];
-        const head = resultHeader(200, elapsedMs, (data.syncType || 'UNKNOWN') + ' · LRC · ' + lines.length + ' linhas');
+        const trackLabel = trackInfo(data.track);
+        const head = resultHeader(200, elapsedMs, (trackLabel ? trackLabel + ' · ' : '') + (data.syncType || 'UNKNOWN') + ' · LRC · ' + lines.length + ' linhas');
         const box = el('div', 'lyrics-box');
         for (const line of lines) {
           const row = el('div', 'lyric-row');
@@ -395,7 +415,8 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
 
       function renderSrt(data, elapsedMs) {
         const lines = Array.isArray(data.lines) ? data.lines : [];
-        const head = resultHeader(200, elapsedMs, (data.syncType || 'UNKNOWN') + ' · SRT · ' + lines.length + ' blocos');
+        const trackLabel = trackInfo(data.track);
+        const head = resultHeader(200, elapsedMs, (trackLabel ? trackLabel + ' · ' : '') + (data.syncType || 'UNKNOWN') + ' · SRT · ' + lines.length + ' blocos');
         const box = el('div', 'lyrics-box');
         for (const line of lines) {
           const block = el('div', 'srt-block');
@@ -417,15 +438,21 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
 
       async function search() {
         const reference = trackInput.value.trim();
+        const artist = artistInput.value.trim();
         if (!reference) {
-          showToast('Informe um track ID, URI ou URL do Spotify.');
+          showToast('Informe o nome da música, link ou track ID.');
           trackInput.focus();
           return;
         }
         const format = formatSelect.value;
         const raw = rawCheckbox.checked && format !== 'json';
         const params = new URLSearchParams();
-        params.set('trackId', reference);
+        if (looksLikeTrackRef(reference)) {
+          params.set('trackId', reference);
+        } else {
+          params.set('q', reference);
+          if (artist) params.set('artist', artist);
+        }
         if (format !== 'json') params.set('format', format);
         if (raw) params.set('raw', '1');
 
@@ -444,7 +471,7 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
             return;
           }
           if (raw && contentType.includes('text/plain')) {
-            renderRaw(await response.text(), response.status, elapsed, format);
+            renderRaw(await response.text(), response.status, elapsed, format, response.headers.get('x-spotify-track-id'));
             return;
           }
           const data = await response.json();
@@ -462,7 +489,8 @@ curl "http://localhost:3000/api/lyrics/7wglwZzZoWUr8sOECwpu6L?format=txt&raw=1"<
         const chip = el('button', 'chip', example.label);
         chip.type = 'button';
         chip.addEventListener('click', () => {
-          trackInput.value = example.id;
+          trackInput.value = example.q;
+          artistInput.value = example.artist;
           search();
         });
         $('#examples').append(chip);

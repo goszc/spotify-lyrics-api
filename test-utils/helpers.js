@@ -1,6 +1,7 @@
 import { loadConfig } from '../src/config.js';
 
 export const TRACK_ID = '7wglwZzZoWUr8sOECwpu6L';
+export const SEARCH_TRACK_ID = '3jhqpJK154neWpSjMRvQwa';
 
 // Snapshot of xyloflake/spot-secrets-go secretDict.json version 61, used as a test vector.
 export const SECRET_DICT_V61 = {
@@ -30,6 +31,54 @@ export const SAMPLE_LYRICS_3 = {
   }
 };
 
+export const SAMPLE_SEARCH_TRACKS = [
+  {
+    id: TRACK_ID,
+    name: 'Diário de um Detento',
+    artists: ["Racionais MC's"],
+    album: 'Sobrevivendo no Inferno',
+    durationMs: 451000,
+    url: `https://open.spotify.com/track/${TRACK_ID}`
+  },
+  {
+    id: '0ZMu7guOfQUO4fu5W8VmfB',
+    name: 'Diario de um Detento - Ao Vivo',
+    artists: ["Racionais MC's"],
+    album: '1000 Trutas 1000 Tretas (Ao Vivo)',
+    durationMs: 198786,
+    url: 'https://open.spotify.com/track/0ZMu7guOfQUO4fu5W8VmfB'
+  }
+];
+
+/** Builds a Pathfinder `searchDesktop` payload in the real web-player wrapper shape. */
+export function buildSearchPayload(tracks) {
+  return {
+    data: {
+      searchV2: {
+        tracksV2: {
+          totalCount: tracks.length,
+          items: tracks.map((track) => ({
+            item: {
+              __typename: 'TrackResponseWrapper',
+              data: {
+                __typename: 'Track',
+                id: track.id,
+                uri: `spotify:track:${track.id}`,
+                name: track.name,
+                artists: {
+                  items: (track.artists || []).map((artistName) => ({ profile: { name: artistName } }))
+                },
+                albumOfTrack: { name: track.album ?? null },
+                duration: { totalMilliseconds: track.durationMs ?? 0 }
+              }
+            }
+          }))
+        }
+      }
+    }
+  };
+}
+
 export function makeConfig(overrides = {}) {
   return loadConfig({ ...overrides });
 }
@@ -40,7 +89,8 @@ export function createFetchMock(handler) {
     const call = {
       url: String(url),
       method: init.method || 'GET',
-      headers: init.headers || {}
+      headers: init.headers || {},
+      body: init.body
     };
     calls.push(call);
     const response = await handler(call, calls.length - 1);
@@ -57,6 +107,15 @@ export function jsonResponse(status, data) {
     status,
     ok: status >= 200 && status < 300,
     headers: new Headers({ 'content-type': 'application/json' }),
+    text: async () => text
+  };
+}
+
+export function textResponse(status, text, contentType = 'text/javascript') {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    headers: new Headers({ 'content-type': contentType }),
     text: async () => text
   };
 }
