@@ -1,0 +1,14 @@
+node_modules
+.git
+.github
+.env
+.env.*
+!.env.example
+coverage
+logs
+*.log
+test
+scripts
+README.md
+LICENSE
+docker-compose.yml
