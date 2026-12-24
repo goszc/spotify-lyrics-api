@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Faixa • Spotify Lyrics API</title>
+    <link rel="stylesheet" href="/studio.css" />
+    <script src="/studio.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="logo">
+        <svg
+          width="34"
+          height="34"
+          viewBox="0 0 34 34"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="4"
+          stroke-linecap="round"
+        >
+          <path d="M3 14v6m7-12v18M17 3v28m7-20v12m7-9v6" /></svg
+        >Faixa
+      </div>
+      <nav>
+        <span id="health">Conectando</span><a href="/docs" target="_blank" rel="noopener">Documentação ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="disc" aria-hidden="true"></div>
+        <div class="kicker">Faixa / Estúdio local</div>
+        <h1>Música e letra<br />no mesmo lugar.</h1>
+        <p>Baixe em MP3 e acompanhe a letra no player.</p>
+      </section>
+      <section class="panel">
+        <div class="tabs">
+          <button data-mode="music" class="active">Buscar música</button
+          ><button data-mode="lyrics">Letras</button><button data-mode="file">Arquivo ou URL</button>
+        </div>
+        <form id="form" autocomplete="off">
+          <div id="upload" hidden>
+            <label class="file"
+              ><input id="file" type="file" accept="audio/*,video/*" /><span id="filename"
+                >Arraste um arquivo ou clique para escolher</span
+              ></label
+            >
+            <div class="or">ou cole um link direto</div>
+          </div>
+          <div class="row">
+            <input
+              id="q"
+              aria-label="Nome ou link"
+              placeholder="Nome e artista ou link do Spotify ou YouTube"
+              required
+            /><select id="rate" aria-label="Qualidade do MP3">
+              <option>128 kbps</option>
+              <option selected>192 kbps</option>
+              <option>256 kbps</option>
+              <option>320 kbps</option></select
+            ><button class="primary" id="go">Buscar →</button>
+          </div>
+          <p class="hint" id="hint"></p>
+        </form>
+        <div id="recent" hidden></div>
+      </section>
+
+      <div class="workspace">
+        <section class="grow" id="browse" aria-label="Busca">
+          <div class="meta" id="loading" hidden>
+            <span id="status" role="status"></span><button id="stop">Cancelar</button>
+          </div>
+          <section id="results" aria-live="polite"></section>
+          <div id="welcome">
+            <h2>Como começar</h2>
+            <div class="guide">
+              <button data-guide="music">
+                <b>01</b><strong>Encontrar um áudio</strong
+                ><span>Pesquise por título e artista ou cole uma faixa do Spotify.</span>
+              </button>
+              <button data-guide="lyrics">
+                <b>02</b><strong>Salvar uma letra</strong><span>Exporte em LRC, SRT, TXT ou JSON.</span>
+              </button>
+              <button data-guide="file">
+                <b>03</b><strong>Converter em MP3</strong
+                ><span>Use um arquivo do computador ou um link HTTPS.</span>
+              </button>
+            </div>
+          </div>
+        </section>
+        <aside>
+          <div class="meta">
+            <h2>Fila <span id="count">0</span></h2>
+            <button id="clear" hidden>Limpar</button>
+          </div>
+          <div id="jobs" aria-live="polite"></div>
+          <div id="empty">
+            <svg
+              viewBox="0 0 32 32"
+              width="32"
+              height="32"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M16 3v17m-6-6 6 6 6-6M5 20v6q0 2 2 2h18q2 0 2-2v-6" />
+            </svg>
+            <p>Nenhuma conversão</p>
+            <span class="sub">Os MP3 ficam aqui até fechar a aba.</span>
+          </div>
+        </aside>
+      </div>
+      <section id="deck" hidden>
+        <div class="grow"><span class="kicker">No player</span><strong id="now"></strong></div>
+        <audio controls id="player" preload="metadata"></audio><button id="follow">Ver letra</button
+        ><a id="save" class="small">Salvar MP3 ↓</a><button id="close" aria-label="Fechar player">×</button>
+      </section>
+    </main>
+    <footer>
+      <details>
+        <summary>Spotify Lyrics API</summary>
+        <a href="/docs#playground">Testar /api/search e /api/lyrics ↗</a>
+      </details>
+      <span>Use apenas áudio e letras que você tem autorização para baixar.</span>
+    </footer>
+  </body>
+</html>

@@ -1,3 +1,4 @@
+import { mediaRouter } from './routes/media.js';
 import express from 'express';
 import cors from 'cors';
 import crypto from 'node:crypto';
@@ -10,7 +11,9 @@ import { openApiSpec } from './openapi.js';
 
 const LANDING_HTML = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
 
+const STUDIO = readFileSync(new URL('./public/studio.html', import.meta.url), 'utf8');
 const CSP = [
+  "media-src blob:",
   "default-src 'none'",
   "style-src 'unsafe-inline'",
   "script-src 'unsafe-inline'",
@@ -71,7 +74,17 @@ export function createApp({ config, logger = null, lyricsService, searchService 
   app.use(express.json({ limit: '16kb' }));
 
   const sendLanding = (req, res) => res.type('html').send(LANDING_HTML);
-  app.get('/', sendLanding);
+  const localMedia = ['127.0.0.1', '::1', 'localhost'].includes(config.host);
+  app.get('/', (req, res) => {
+    if (!localMedia) return sendLanding(req,res);
+    const policy = CSP.replace("script-src 'unsafe-inline'", "script-src 'self'")
+      .replace("style-src 'unsafe-inline'", "style-src 'self'");
+    res.set('Content-Security-Policy', policy).type('html').send(STUDIO);
+  });
+  for (const file of ['studio.css', 'studio.js']) {
+    const body = readFileSync(new URL('./public/' + file, import.meta.url));
+    app.get('/' + file, (req, res) => res.type(file).send(body));
+  }
   app.get('/docs', sendLanding);
   app.get('/favicon.ico', (req, res) => res.status(204).end());
 
@@ -107,6 +120,7 @@ export function createApp({ config, logger = null, lyricsService, searchService 
     app.use('/api', apiLimiter);
   }
 
+  if (localMedia) app.use('/api/media', mediaRouter());
   app.use('/api/search', createSearchRouter({ searchService, config }));
   app.use('/api/lyrics', createLyricsRouter({ lyricsService, searchService, config }));
 

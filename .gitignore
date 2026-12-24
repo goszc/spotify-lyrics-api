@@ -27,3 +27,16 @@ Thumbs.db
 # Local runtime files
 tmp/
 *.pid
+
+# Local media, credentials and Python environments
+.venv*/
+__pycache__/
+*.pyc
+*.mp3
+*.part
+*.pem
+*.p12
+*.key
+cookies*.txt
+cookies*.json
+*.lnk

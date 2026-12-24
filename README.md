@@ -415,3 +415,15 @@ SP_DC="seu_cookie" docker compose up --build
 - Inspirado no projeto original de [Paxsenix0](https://github.com/Paxsenix0/Spotify-Lyrics-API) e em [akashrchandran/spotify-lyrics-api](https://github.com/akashrchandran/spotify-lyrics-api).
 - Segredos TOTP obtidos de [xyloflake/spot-secrets-go](https://github.com/xyloflake/spot-secrets-go).
 - Código reescrito e mantido por [goszc](https://github.com/goszc) sob licença [MIT](./LICENSE).
+
+## Faixa • webapp local
+
+Busque música e letras, arraste arquivos e organize até dez conversões em uma fila. É possível cancelar ou repetir uma conversão e salvar o MP3 manualmente se o navegador bloquear downloads automáticos. Use **Ver letra** no player para acompanhar os versos e clicar em um deles para mudar a posição do áudio. A sincronização depende de a versão escolhida corresponder à gravação da letra. A fila e as buscas recentes ficam na memória da aba.
+
+Depois de instalar as dependências, execute `python launch-web.pyw` no Windows. O inicializador usa uma instância local compatível ou inicia uma na porta 3001 (3002 se estiver ocupada). A aba pode ser fechada sem interromper o servidor. Para executar em primeiro plano, use `$env:HOST='127.0.0.1'; $env:PORT='3001'; npm start` no PowerShell. O estúdio e as rotas de mídia só são ativados com HOST local. O painel anterior continua em `/docs`.
+
+Além das dependências Node, são necessários FFmpeg com libmp3lame e yt-dlp com suporte a JavaScript (`python -m pip install "yt-dlp[default]"`). Instale no PATH ou configure YTDLP_PATH e FFMPEG_PATH no ambiente. O executável local em `../.venv-media/Scripts/yt-dlp.exe` também é reconhecido.
+
+- POST `/api/media/search` recebe JSON com `q` (nome, link de vídeo ou faixa Spotify) e retorna candidatos do YouTube. O Spotify identifica a faixa pelo título via oEmbed. Confira artista, canal e duração.
+- POST `/api/media/mp3?kbps=192` recebe JSON com `id` de vídeo ou `url` HTTPS de mídia, ou o arquivo em application/octet-stream. Retorna audio/mpeg. Taxas de saída em kbps: 128, 192, 256, 320. A recodificação não recupera qualidade perdida.
+- Limites locais de duas operações simultâneas, 100 MB e três minutos de processamento por requisição. Vídeos do YouTube até 30 minutos. Em arquivos e links diretos, somente os primeiros 30 minutos são convertidos. Use apenas fontes autorizadas.

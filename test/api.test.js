@@ -535,3 +535,20 @@ test('API: unknown routes, CORS preflight and malformed JSON bodies', async (t) 
   assert.equal(badJson.status, 400);
   assert.equal((await badJson.json()).code, 'INVALID_JSON');
 });
+
+test('Faixa: a interface e os conversores ficam restritos ao servidor local', async t => {
+  const local=await startApp({env:{HOST:'127.0.0.1'}});
+  const shared=await startApp({env:{HOST:'0.0.0.0'}});
+  t.after(()=>local.close());
+  t.after(()=>shared.close());
+  const page=await fetch(local.baseUrl+'/');
+  assert.match(await page.text(),/studio\.js/);
+  assert.doesNotMatch(page.headers.get('content-security-policy'),/unsafe-inline/);
+  for (const path of ['/studio.css','/studio.js']) {
+    assert.equal((await fetch(local.baseUrl+path)).status,200);
+  }
+  const post={method:'POST',headers:{'content-type':'application/json'},body:'{}'};
+  assert.equal((await fetch(local.baseUrl+'/api/media/search',post)).status,400);
+  assert.equal((await fetch(shared.baseUrl+'/api/media/search',post)).status,404);
+  assert.doesNotMatch(await (await fetch(shared.baseUrl+'/')).text(),/studio\.js/);
+});

@@ -14,6 +14,31 @@ export const openApiSpec = {
     { name: 'System', description: 'Health and readiness' }
   ],
   paths: {
+    '/api/media/search': {
+      post: {
+        summary: 'Local only • Find YouTube audio candidates by title, Spotify track or video URL',
+        requestBody: { required: true, content: { 'application/json': { schema: {
+          type: 'object', required: ['q'], properties: { q: { type: 'string', maxLength: 300 } }
+        } } } },
+        responses: { 200: { description: 'Candidates with id, title, artist and duration in seconds' } }
+      }
+    },
+    '/api/media/mp3': {
+      post: {
+        summary: 'Local only • Convert authorized audio to MP3 (100 MiB, up to 30 minutes)',
+        parameters: [
+          { in: 'query', name: 'kbps', schema: { type: 'integer', enum: [128, 192, 256, 320], default: 192 } },
+          { in: 'query', name: 'title', schema: { type: 'string' } }
+        ],
+        requestBody: { required: true, content: {
+          'application/octet-stream': { schema: { type: 'string', format: 'binary' } },
+          'application/json': { schema: { type: 'object', anyOf: [{ required: ['id'] }, { required: ['url'] }],
+            properties: { id: { type: 'string' }, url: { type: 'string', format: 'uri' }, title: { type: 'string' } }
+          } }
+        } },
+        responses: { 200: { description: 'MP3 file', content: { 'audio/mpeg': { schema: { type: 'string', format: 'binary' } } } } }
+      }
+    },
     '/api/lyrics': {
       get: {
         tags: ['Lyrics'],
